@@ -16,6 +16,7 @@ jobs:
       bump: ${{ inputs.bump }}
       test-command: allTests
       runs-on: ubuntu-latest
+      android-packages: 'platforms;android-37.0 build-tools;37.0.0'
     permissions:
       contents: write
     secrets:

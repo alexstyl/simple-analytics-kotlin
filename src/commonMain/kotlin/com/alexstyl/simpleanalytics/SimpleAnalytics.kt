@@ -1,6 +1,5 @@
 package com.alexstyl.simpleanalytics
 
-import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -34,6 +33,9 @@ import kotlin.time.Instant
  */
 internal data class DeviceInfo(val timezone: String, val language: String, val screenWidth: Int?, val screenHeight: Int?)
 
+/** The size of the app's window, which Simple Analytics calls the viewport as it would a browser's. */
+internal data class Viewport(val width: Int, val height: Int)
+
 /**
  * Keeps the events that haven't been sent yet, so they're sent on the app's next run. The queue is opaque text: [write]
  * it as given and [read] it back unchanged, or null when nothing was written.
@@ -47,7 +49,7 @@ interface QueueStorage {
  * The settings for sending events and pageviews to Simple Analytics for a hostname, a website added in its dashboard.
  * Creating them does nothing: [start] begins a session that records and sends. Events carry no cookies or identifiers:
  * only the event or path, its details, when it happened, a user agent naming the app and the system it runs on, and
- * the device's timezone, language and screen size.
+ * the device's timezone, language, screen size and window size.
  */
 class SimpleAnalytics internal constructor(
     private val hostname: String,
@@ -60,7 +62,8 @@ class SimpleAnalytics internal constructor(
      * minimised, and stops by itself when the app quits. Each session's first pageview counts as a visit. Run one
      * session at a time for each hostname and [queueStorage].
      */
-    fun start(): Session = Session(hostname, userAgent, currentDevice(), queueStorage, { delivery -> deliver(userAgent, delivery) }, pings)
+    fun start(): Session = Session(hostname, userAgent, currentDevice(), queueStorage, { delivery -> deliver(userAgent, delivery) }, pings,
+        viewport = ::currentViewport)
         .also { it.watchApp() }
 
     /**
@@ -86,6 +89,7 @@ class SimpleAnalytics internal constructor(
         private val clock: () -> Instant = Clock.System::now,
         retryDelay: (attempt: Int) -> Duration = ::backoff,
         maxQueued: Int = MaxQueued,
+        private val viewport: () -> Viewport? = { null },
     ) : AutoCloseable {
 
         /** Follows whether the app is on view, where the platform can tell; let go when the session stops. */
@@ -121,7 +125,7 @@ class SimpleAnalytics internal constructor(
             if (closed.load()) return
             if (!EventName.matches(event)) return drop("Event names are lowercase letters, digits and underscores: \"$event\"")
             val at = now()
-            outbox.add(at, eventJson(hostname, event, userAgent, device, at, metadata))
+            outbox.add(at, eventJson(hostname, event, userAgent, device, at, metadata, windowSize()))
         }
 
         /**
@@ -135,7 +139,8 @@ class SimpleAnalytics internal constructor(
             val id = randomId()
             val before = view.fetchAndUpdate { it.copy(pageId = id, visibleMillis = 0, visibleSince = if (it.visible) at else null) }
             before.pageId?.let { appendTime(it, before.visibleMillis(at)) }
-            outbox.add(at, pageviewJson(hostname, path, userAgent, device, at, unique = firstPageview.exchange(false), id = id))
+            outbox.add(at, pageviewJson(hostname, path, userAgent, device, at, unique = firstPageview.exchange(false), id = id,
+                viewport = windowSize()))
             schedulePings()
         }
 
@@ -228,6 +233,8 @@ class SimpleAnalytics internal constructor(
             else -> post(Delivery(Delivery.Kind.Event, body))
         }
 
+        private fun windowSize() = runCatching { viewport() }.getOrNull()
+
         private fun now() = Instant.fromEpochMilliseconds(clock().toEpochMilliseconds())
 
         private fun drop(reason: String) = logWarning("Not sent to Simple Analytics. $reason")
@@ -265,13 +272,15 @@ fun SimpleAnalytics(
 internal fun backoff(attempt: Int): Duration = (1L shl (attempt - 1).coerceIn(0, 9)).seconds.coerceAtMost(5.minutes)
 
 /** The JSON Simple Analytics' events API takes for one event that happened [at]. */
-internal fun eventJson(hostname: String, event: String, userAgent: String, device: DeviceInfo?, at: Instant, metadata: Map<String, String>): String = buildString {
+internal fun eventJson(hostname: String, event: String, userAgent: String, device: DeviceInfo?, at: Instant, metadata: Map<String, String>,
+                       viewport: Viewport? = null): String = buildString {
     append("{\"type\":\"event\",\"hostname\":").append(json(hostname))
     append(",\"event\":").append(json(event))
     append(",\"ua\":").append(json(userAgent))
     append(",\"https\":true")
     append(",\"timestamp\":").append(json(at.toString()))
     appendDevice(device)
+    appendViewport(viewport)
     if (metadata.isNotEmpty()) {
         append(",\"metadata\":{")
         metadata.entries.joinTo(this, ",") { (key, value) -> "${json(key)}:${json(value)}" }
@@ -282,7 +291,7 @@ internal fun eventJson(hostname: String, event: String, userAgent: String, devic
 
 /** The JSON Simple Analytics' events API takes for one pageview that happened [at]. Only [unique] pageviews count as visitors. */
 internal fun pageviewJson(hostname: String, path: String, userAgent: String, device: DeviceInfo?, at: Instant, unique: Boolean,
-                          id: String? = null): String = buildString {
+                          id: String? = null, viewport: Viewport? = null): String = buildString {
     append("{\"type\":\"pageview\",\"hostname\":").append(json(hostname))
     append(",\"event\":\"pageview\",\"path\":").append(json(path))
     append(",\"ua\":").append(json(userAgent))
@@ -290,6 +299,7 @@ internal fun pageviewJson(hostname: String, path: String, userAgent: String, dev
     append(",\"timestamp\":").append(json(at.toString()))
     append(",\"unique\":").append(unique)
     appendDevice(device)
+    appendViewport(viewport)
     id?.let { append(",\"id\":").append(json(it)) }
     append("}")
 }
@@ -354,6 +364,12 @@ private fun StringBuilder.appendDevice(device: DeviceInfo?) {
     device.screenHeight?.let { append(",\"screen_height\":").append(it) }
 }
 
+private fun StringBuilder.appendViewport(viewport: Viewport?) {
+    if (viewport == null) return
+    append(",\"viewport_width\":").append(viewport.width)
+    append(",\"viewport_height\":").append(viewport.height)
+}
+
 private fun json(value: String): String = buildString {
     append('"')
     value.forEach { c ->
@@ -367,8 +383,8 @@ private fun json(value: String): String = buildString {
     append('"')
 }
 
-private val httpClient by lazy {
-    HttpClient {
+private val client by lazy {
+    httpClient {
         install(HttpTimeout) {
             connectTimeoutMillis = 10_000
             requestTimeoutMillis = 10_000
@@ -383,18 +399,18 @@ private const val Queue = "https://queue.simpleanalyticscdn.com"
  * script's pixel request with their id, and time on page to the script's append endpoint.
  */
 private suspend fun deliver(userAgent: String, delivery: Delivery): Int = when (delivery.kind) {
-    Delivery.Kind.Event -> httpClient.post("$Queue/events") {
+    Delivery.Kind.Event -> client.post("$Queue/events") {
         contentType(ContentType.Application.Json)
         userAgent(userAgent)
         setBody(delivery.body)
     }.status.value
-    Delivery.Kind.Pageview -> httpClient.get("$Queue/simple.gif") {
+    Delivery.Kind.Pageview -> client.get("$Queue/simple.gif") {
         userAgent(userAgent)
         val fields = jsonFields(delivery.body) - setOf("event", "timestamp")
         (fields + mapOf("version" to ScriptVersion, "sri" to "false")).forEach { (key, value) -> parameter(key, value) }
         parameter("time", Clock.System.now().toEpochMilliseconds())
     }.status.value
-    Delivery.Kind.Append -> httpClient.post("$Queue/append") {
+    Delivery.Kind.Append -> client.post("$Queue/append") {
         contentType(ContentType.Text.Plain)
         userAgent(userAgent)
         setBody(delivery.body)

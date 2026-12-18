@@ -1,7 +1,15 @@
 package com.alexstyl.simpleanalytics
 
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+
 /** This device's timezone, language and screen size. */
 internal expect fun currentDevice(): DeviceInfo
+
+/** The size of the app's window now, or null while it has none. */
+internal expect fun currentViewport(): Viewport?
+
+internal expect fun httpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient
 
 /**
  * Calls [onChange] with whether the app is on view whenever that may have changed, where the platform can tell, until

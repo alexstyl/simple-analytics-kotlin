@@ -8,13 +8,13 @@ Send events and pageviews from your Kotlin app to [Simple Analytics](https://sim
 
 - **Events with details:** count what people do, such as `buy_clicked` with `source=toolbar`.
 - **Pageviews for app screens:** see your app's screens in the dashboard's pages report, just like a website.
-- **Country, language and screen reports out of the box:** the computer's timezone, language and screen size are sent automatically.
+- **Country, language and screen reports out of the box:** the device's timezone, language, screen size and window size are sent automatically.
 - **Accurate visitor counts:** each run of your app counts as one visit, not every screen it shows.
-- **Time on page:** see how long people keep each screen on view. Time while the app is minimised doesn't count, with nothing for you to wire up.
+- **Time on page:** see how long people keep each screen on view. Time while the app is minimised or in the background doesn't count, with nothing for you to wire up.
 - **Works offline:** events recorded without a connection wait and are sent once it's back, landing on the day they happened. They can even survive the app quitting.
 - **Never slows down or crashes your app:** events are sent on a background thread. Invalid names, failed requests and network errors are logged and dropped, never thrown.
-- **Sends what's left when the app quits:** events recorded right before quitting, and the last screen's time, still arrive.
-- **Kotlin Multiplatform:** add it to the common code of projects that target the JVM.
+- **Sends what's left when a desktop app quits:** events recorded right before quitting, and the last screen's time, still arrive.
+- **Android and desktop:** add it to an Android or JVM app, or to the common code of a Kotlin Multiplatform project that targets them. Android apps need Android 5.0 (API 21) or newer.
 
 ## Installation
 
@@ -73,7 +73,7 @@ analytics.pageview("/")          // the home screen shows; its clock starts
 analytics.pageview("/settings")  // the 42 seconds on / are added to its pageview
 ```
 
-Only time while your app is on view counts: on desktop the clock pauses by itself while all your app's windows are minimised or closed. The time of the last screen is sent when the app quits.
+Only time while your app is on view counts: on desktop the clock pauses by itself while all your app's windows are minimised or closed, and on Android while none of its activities are on screen. The time of the last screen is sent when a desktop app quits, or when an Android app leaves the screen.
 
 ### Keep time on page when the app is killed
 
@@ -106,7 +106,7 @@ To send again, call `start()` on your settings for a new session, which counts a
 
 ### Keep events recorded offline
 
-When the computer is offline, events wait and are retried with increasing delays, up to every 5 minutes. They keep the time they happened, so they land on the right day in the dashboard. By default they wait in memory and are lost if the app quits first. To keep them until the next run, pass a `queueDirectory`, such as your app's data folder:
+When the device is offline, events wait and are retried with increasing delays, up to every 5 minutes. They keep the time they happened, so they land on the right day in the dashboard. By default they wait in memory and are lost if the app quits first. To keep them until the next run, pass a `queueDirectory`, such as your app's data folder, or `context.noBackupFilesDir` on Android:
 
 ```kotlin
 val analytics = SimpleAnalytics("app.example.com", "MyApp", "1.0.0", queueDirectory = File(appDataDir, "analytics")).start()

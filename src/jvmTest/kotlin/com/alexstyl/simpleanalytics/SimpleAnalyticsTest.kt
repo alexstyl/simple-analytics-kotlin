@@ -70,6 +70,20 @@ class SimpleAnalyticsTest {
             pageviewJson("h", "/", "ua", DeviceInfo("UTC", "und", null, null), start, unique = false))
     }
 
+    @Test fun `events and pageviews carry the window's size when they happen`() {
+        var window: Viewport? = null
+        val analytics = SimpleAnalytics.Session("h", "ua", device = null, queueStorage = null, post = { sent += it.body; 200 }, viewport = { window })
+        analytics.track("before_window")
+        window = Viewport(800, 600)
+        analytics.pageview("/")
+        window = Viewport(1024, 700)
+        analytics.track("resized")
+        awaitSent(3)
+        assertFalse("viewport" in sent[0])
+        assertTrue("\"viewport_width\":800,\"viewport_height\":600" in sent[1])
+        assertTrue("\"viewport_width\":1024,\"viewport_height\":700" in sent[2])
+    }
+
     @Test fun `only the first pageview of a run counts as a visit`() {
         val analytics = analytics()
         analytics.pageview("/")

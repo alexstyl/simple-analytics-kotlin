@@ -17,6 +17,14 @@ internal actual fun currentDevice(): DeviceInfo {
     return DeviceInfo(TimeZone.getDefault().id, Locale.getDefault().toLanguageTag(), screen?.width, screen?.height)
 }
 
+/** The app's largest window on screen, without its title bar and borders. */
+internal actual fun currentViewport(): Viewport? {
+    if (GraphicsEnvironment.isHeadless()) return null
+    val window = Window.getWindows().filter { it.isShowing }.maxByOrNull { it.width * it.height } ?: return null
+    val borders = window.insets
+    return Viewport(window.width - borders.left - borders.right, window.height - borders.top - borders.bottom)
+}
+
 private val logger: System.Logger = System.getLogger(SimpleAnalytics::class.java.name)
 
 internal actual fun logWarning(message: String, error: Throwable?) = logger.log(Level.WARNING, message, error)
