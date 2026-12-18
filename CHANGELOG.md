@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 - Android: send events and pageviews from apps that run on Android 5.0 and newer. Time on page counts only while your app is on screen, and the dashboard tells phones from tablets but never sees the device's model
 - Window size: events and pageviews now carry the size of your app's window, besides the screen's, on desktop and Android
 
