@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 - Browsers: send events and pageviews from Kotlin/Wasm web apps, such as Compose Multiplatform ones. The dashboard shows the visitor's browser, as for any website, and time on page pauses while the tab is hidden
 
 ## [0.3.0] - 2026-12-18
