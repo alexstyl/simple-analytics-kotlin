@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Browsers: send events and pageviews from Kotlin/Wasm web apps, such as Compose Multiplatform ones. The dashboard shows the visitor's browser, as for any website, and time on page pauses while the tab is hidden
+
 ## [0.3.0] - 2026-12-18
 
 - Android: send events and pageviews from apps that run on Android 5.0 and newer. Time on page counts only while your app is on screen, and the dashboard tells phones from tablets but never sees the device's model

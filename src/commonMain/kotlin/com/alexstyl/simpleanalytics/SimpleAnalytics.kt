@@ -74,9 +74,10 @@ class SimpleAnalytics internal constructor(
      * survive the app quitting. Invalid input and events Simple Analytics refuses are logged and dropped.
      *
      * Like Simple Analytics' browser script, it measures how long each screen is on view, from its [pageview] until the
-     * next one, and adds it to that pageview as time on page. Only time while the app is on view counts: on desktop, the
-     * clock pauses while all its windows are minimised or closed. Pageviews sent more than a minute late, such as after
-     * being offline, keep the time they happened instead and get no time on page.
+     * next one, and adds it to that pageview as time on page. Only time while the app is on view counts: on desktop,
+     * the clock pauses while all its windows are minimised or closed, and in a browser while its tab is hidden.
+     * Pageviews sent more than a minute late, such as after being offline, keep the time they happened instead and get
+     * no time on page.
      */
     class Session internal constructor(
         private val hostname: String,
@@ -129,8 +130,8 @@ class SimpleAnalytics internal constructor(
         }
 
         /**
-         * Records that the screen at [path], such as `/settings`, was shown. The first pageview of each session counts as
-         * a visit, so the dashboard's visitors are the app's runs.
+         * Records that the screen at [path], such as `/settings`, was shown. The first pageview of each session counts
+         * as a visit, so the dashboard's visitors are the app's runs.
          */
         fun pageview(path: String) {
             if (closed.load()) return
@@ -161,16 +162,16 @@ class SimpleAnalytics internal constructor(
         }
 
         /**
-         * Waits until the events recorded so far are sent, or until Simple Analytics can't be reached and they're waiting
-         * for a retry. Use it with a timeout.
+         * Waits until the events recorded so far are sent, or until Simple Analytics can't be reached and they're
+         * waiting for a retry. Use it with a timeout.
          */
         suspend fun flush() = outbox.flush()
 
         /**
          * Ends the session without waiting: it records nothing more, adds the time the screen on view has had, and lets
-         * what's already recorded be sent in the background. What can't be sent stays in the [QueueStorage] for the next
-         * run. There's usually no need to call it: when the app quits, the session stops and what's left is sent for up
-         * to 2 seconds by itself. Stopping a stopped session does nothing.
+         * what's already recorded be sent in the background. What can't be sent stays in the [QueueStorage] for the
+         * next run. There's usually no need to call it: when the app quits, the session stops and what's left is sent
+         * for up to 2 seconds by itself. Stopping a stopped session does nothing.
          */
         fun stop() {
             if (!closed.compareAndSet(false, true)) return
@@ -218,9 +219,10 @@ class SimpleAnalytics internal constructor(
         }
 
         /**
-         * Sends a queued payload the way Simple Analytics' browser script would when it's fresh: a pageview within a minute
-         * of happening goes as a live pageview, so time on page can be added to it later. Older pageviews go to the events
-         * API with the time they happened. Time on page for a pageview that didn't go live has nowhere to go and is dropped.
+         * Sends a queued payload the way Simple Analytics' browser script would when it's fresh: a pageview within a
+         * minute of happening goes as a live pageview, so time on page can be added to it later. Older pageviews go to
+         * the events API with the time they happened. Time on page for a pageview that didn't go live has nowhere to go
+         * and is dropped.
          */
         private suspend fun route(body: String, at: Instant, post: suspend (Delivery) -> Int): Int = when {
             body.startsWith(PageviewPrefix) -> {
@@ -256,9 +258,10 @@ class SimpleAnalytics internal constructor(
 /**
  * The settings for sending events and pageviews to Simple Analytics for [hostname], such as `app.example.com`. Events
  * carry a user agent built from [appName], [appVersion] and the system the app runs on, so the dashboard shows the app
- * and its operating system. Events that can't be sent yet are kept in memory; pass a [queueStorage] to keep them
- * between runs instead. [pings] also send a screen's time on view as it passes each of them, such as 5 and 60 seconds,
- * so its time on page is known even if the app is killed before it can report it.
+ * and its operating system. In a browser they carry the browser's own instead. Events that can't be sent yet are kept
+ * in memory; pass a [queueStorage] to keep them between runs instead. [pings] also send a screen's time on view as it
+ * passes each of them, such as 5 and 60 seconds, so its time on page is known even if the app is killed before it can
+ * report it.
  */
 fun SimpleAnalytics(
     hostname: String,
@@ -401,18 +404,18 @@ private const val Queue = "https://queue.simpleanalyticscdn.com"
 private suspend fun deliver(userAgent: String, delivery: Delivery): Int = when (delivery.kind) {
     Delivery.Kind.Event -> client.post("$Queue/events") {
         contentType(ContentType.Application.Json)
-        userAgent(userAgent)
+        if (setsUserAgent) userAgent(userAgent)
         setBody(delivery.body)
     }.status.value
     Delivery.Kind.Pageview -> client.get("$Queue/simple.gif") {
-        userAgent(userAgent)
+        if (setsUserAgent) userAgent(userAgent)
         val fields = jsonFields(delivery.body) - setOf("event", "timestamp")
         (fields + mapOf("version" to ScriptVersion, "sri" to "false")).forEach { (key, value) -> parameter(key, value) }
         parameter("time", Clock.System.now().toEpochMilliseconds())
     }.status.value
     Delivery.Kind.Append -> client.post("$Queue/append") {
         contentType(ContentType.Text.Plain)
-        userAgent(userAgent)
+        if (setsUserAgent) userAgent(userAgent)
         setBody(delivery.body)
     }.status.value
 }

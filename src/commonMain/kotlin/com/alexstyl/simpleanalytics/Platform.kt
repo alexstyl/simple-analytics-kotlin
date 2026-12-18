@@ -11,6 +11,9 @@ internal expect fun currentViewport(): Viewport?
 
 internal expect fun httpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient
 
+/** Whether requests carry the events' user agent as their own. */
+internal expect val setsUserAgent: Boolean
+
 /**
  * Calls [onChange] with whether the app is on view whenever that may have changed, where the platform can tell, until
  * the returned handle is closed. Null where it can't tell, such as a server with no windows.

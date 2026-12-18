@@ -11,6 +11,8 @@ import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 
+internal actual val setsUserAgent: Boolean = true
+
 internal actual fun httpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient = HttpClient(Android) {
     configure()
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {

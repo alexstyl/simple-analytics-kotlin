@@ -8,6 +8,8 @@ plugins {
 kotlin {
     jvmToolchain(17)
     jvm()
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs { browser { testTask { useKarma { useChromeHeadless() } } } }
     android {
         namespace = "com.alexstyl.simpleanalytics"
         compileSdk = 37
@@ -23,6 +25,10 @@ kotlin {
         getByName("androidHostTest").dependencies {
             implementation(kotlin("test"))
             implementation("org.robolectric:robolectric:4.16")
+        }
+        getByName("wasmJsTest").dependencies {
+            implementation(kotlin("test"))
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

@@ -30,3 +30,5 @@ dependencies:
     - io.ktor:ktor-client-android:3.6.1
   jvm:
     - io.ktor:ktor-client-cio:3.6.1
+  wasmJs:
+    - io.ktor:ktor-client-js:3.6.1
